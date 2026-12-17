@@ -110,9 +110,9 @@ progress{width:100%;height:8px}
     <div class="hint" id="modeHint"></div>
     <div id="blurBox" class="blurbox mt" hidden>
       <div class="top"><label style="margin:0">Réglages du flou</label><button type="button" class="sec" id="autoBlur">Auto</button></div>
-      <div class="sl"><label>Intensité du flou <b id="vB">50</b></label><input type="range" id="sB" min="0" max="100" value="50"></div>
-      <div class="sl"><label>Détail et grain <b id="vD">50</b></label><input type="range" id="sD" min="0" max="100" value="50"></div>
-      <div class="sl"><label>Fondu de la jonction <b id="vF">50</b></label><input type="range" id="sF" min="0" max="100" value="50"></div>
+      <div class="sl"><label>Intensité du flou <b id="vB">0</b></label><input type="range" id="sB" min="0" max="100" value="0"></div>
+      <div class="sl"><label>Détail et grain <b id="vD">100</b></label><input type="range" id="sD" min="0" max="100" value="100"></div>
+      <div class="sl"><label>Fondu de la jonction <b id="vF">100</b></label><input type="range" id="sF" min="0" max="100" value="100"></div>
     </div>
 
     <h2 class="mt">Format et qualité</h2>
@@ -389,7 +389,7 @@ function setMode(m, byUser){
   update(60);
 }
 $('modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m, true); };
-const BDEF = {sB:50,sD:50,sF:50};
+const BDEF = {sB:0,sD:100,sF:100};
 ['sB','sD','sF'].forEach(id => { $(id).oninput = () => { $('v'+id.slice(1)).textContent = $(id).value; update(60); }; });
 $('autoBlur').onclick = () => { for (const id in BDEF){ $(id).value = BDEF[id]; $('v'+id.slice(1)).textContent = BDEF[id]; } update(60); };
 $('bg').oninput = () => { $('auto').checked = false; update(60); };
