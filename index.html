@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#191923">
+<title>Pixio</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{--bg:#191923;--card:#1e293b;--line:#334155;--txt:#e2e8f0;--mut:#94a3b8;--acc:#38bdf8;--ok:#4ade80}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,sans-serif;padding:0 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;position:sticky;top:0;background:var(--bg);z-index:5;border-bottom:1px solid var(--line)}
+h1{font-size:1.15rem;margin:0}
+main{padding:14px 16px 40px;max-width:640px;margin:auto}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:14px}
+.card h2{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 0 10px}
+button,select,input{font:inherit;color:var(--txt)}
+button{background:var(--acc);color:#04283a;border:0;border-radius:10px;padding:12px 16px;font-weight:600;cursor:pointer}
+button.sec{background:var(--line);color:var(--txt)}
+button:disabled{opacity:.45}
+.big{width:100%;padding:16px;font-size:1.05rem}
+input[type=number],select{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;width:100%}
+.row{display:flex;gap:10px;align-items:flex-end}
+.row>*{flex:1;min-width:0}
+.row .lock{flex:0 0 48px}
+label{display:block;font-size:.8rem;color:var(--mut);margin-bottom:4px}
+.lock{padding:10px 0}
+.lock[aria-pressed=false]{background:var(--line);color:var(--txt)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.mt{margin-top:12px}
+.thumbs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.thumbs img{width:64px;height:64px;object-fit:cover;border-radius:8px;border:2px solid transparent;flex:none}
+.thumbs img.sel{border-color:var(--acc)}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cmp figure{margin:0;text-align:center}
+.cmp img{width:100%;max-height:220px;object-fit:contain;background:#0006;border-radius:8px}
+.cmp figcaption{font-size:.8rem;color:var(--mut);margin-top:4px}
+.gain{color:var(--ok);font-weight:600}
+.hint{font-size:.78rem;color:var(--mut);margin-top:6px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#install{display:none}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.presets button{padding:7px 12px;font-size:.85rem}
+#empty{text-align:center;padding:26px 10px;color:var(--mut)}
+progress{width:100%;height:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1><img src="icons/icon-192.png" alt="" style="width:30px;height:30px;vertical-align:middle;margin-right:8px">Pixio</h1>
+  <button id="install" class="sec">Installer</button>
+</header>
+<main>
+  <div class="card">
+    <button class="big" id="pick">📷 Choisir des photos</button>
+    <input type="file" id="file" accept="image/*" multiple hidden>
+    <div id="empty">Aucune photo choisie. Tout reste sur votre téléphone.</div>
+    <div class="thumbs mt" id="thumbs"></div>
+  </div>
+
+  <div class="card" id="settings" hidden>
+    <h2>Dimensions</h2>
+    <div class="row">
+      <div><label>Unité</label>
+        <select id="unit"><option value="px">Pixels</option><option value="cm">Centimètres</option><option value="pct">Pourcentage</option></select></div>
+      <div id="dpiBox" hidden><label>Résolution (ppp)</label><input type="number" id="dpi" value="300" min="30" max="1200"></div>
+    </div>
+    <div class="row mt">
+      <div><label id="wl">Largeur</label><input type="number" id="w" inputmode="decimal" min="0" step="any"></div>
+      <button class="lock" id="lock" aria-pressed="true" title="Verrouiller le ratio">🔒</button>
+      <div><label id="hl">Hauteur</label><input type="number" id="h" inputmode="decimal" min="0" step="any"></div>
+    </div>
+    <div class="presets" id="presets">
+      <button class="sec" data-p="25">25 %</button><button class="sec" data-p="50">50 %</button><button class="sec" data-p="75">75 %</button>
+      <button class="sec" data-px="1080">1080 px</button><button class="sec" data-px="1920">1920 px</button><button class="sec" data-px="800">800 px</button>
+    </div>
+    <div class="hint" id="dimHint"></div>
+
+    <h2 class="mt">Format et qualité</h2>
+    <div class="row">
+      <div><label>Format</label>
+        <select id="fmt"><option value="image/jpeg">JPEG</option><option value="image/webp">WebP</option><option value="image/png">PNG</option></select></div>
+    </div>
+    <div class="mt" id="qBox"><label>Qualité : <b id="qv">85</b> %</label><input type="range" id="q" min="10" max="100" value="85"></div>
+    <div class="hint" id="pngHint" hidden>Le PNG est sans perte : la qualité n'agit pas.</div>
+  </div>
+
+  <div class="card" id="preview" hidden>
+    <h2>Aperçu avant / après</h2>
+    <div class="cmp">
+      <figure><img id="imgA" alt="Avant"><figcaption id="capA"></figcaption></figure>
+      <figure><img id="imgB" alt="Après"><figcaption id="capB"></figcaption></figure>
+    </div>
+    <div class="hint" id="gain"></div>
+  </div>
+
+  <div class="card" id="outCard" hidden>
+    <h2>Exporter</h2>
+    <div class="actions">
+      <button id="dl">⬇️ Télécharger</button>
+      <button id="share" class="sec">📤 Partager</button>
+    </div>
+    <button class="sec big mt" id="zip" hidden>🗜️ Tout en ZIP</button>
+    <progress id="prog" class="mt" hidden></progress>
+    <div class="hint" id="status"></div>
+  </div>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+let items = [];      // {file, bmp, w, h, url}
+let cur = 0, lock = true, busy = 0;
+
+// ---------- PWA ----------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+let deferred;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('install').style.display = 'block'; });
+$('install').onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('install').style.display = 'none'; };
+addEventListener('appinstalled', () => $('install').style.display = 'none');
+
+// ---------- utilitaires ----------
+const fmtSize = b => b < 1024 ? b + ' o' : b < 1048576 ? (b/1024).toFixed(1) + ' Ko' : (b/1048576).toFixed(2) + ' Mo';
+const ext = t => ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[t];
+const unit = () => $('unit').value;
+const dpi = () => +$('dpi').value || 300;
+const toPx = v => unit()==='px' ? v : unit()==='cm' ? v/2.54*dpi() : v;
+const fromPx = v => unit()==='px' ? v : unit()==='cm' ? v*2.54/dpi() : v;
+const rnd = v => unit()==='px' ? Math.round(v) : Math.round(v*100)/100;
+const ref = () => items[cur];
+
+function targetFor(it){
+  if (unit()==='pct'){ const p = (+$('w').value||100)/100; return [Math.max(1,Math.round(it.w*p)), Math.max(1,Math.round(it.h*p))]; }
+  let w = toPx(+$('w').value), h = toPx(+$('h').value);
+  const r = it.w/it.h;
+  if (lock){ // ratio de chaque image conservé, la largeur prime
+    if (w>0) h = w/r; else if (h>0) w = h*r; else {w=it.w;h=it.h;}
+  } else { if(!(w>0)) w = it.w; if(!(h>0)) h = it.h; }
+  return [Math.max(1,Math.round(w)), Math.max(1,Math.round(h))];
+}
+
+function render(it, w, h, type, q){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  if (type==='image/jpeg'){ x.fillStyle='#fff'; x.fillRect(0,0,w,h); }
+  x.imageSmoothingQuality = 'high';
+  // réduction progressive pour une meilleure qualité
+  let sw = it.w, sh = it.h, src = it.bmp;
+  while (sw/2 > w && sh/2 > h){
+    const t = document.createElement('canvas'); t.width = Math.round(sw/2); t.height = Math.round(sh/2);
+    const tx = t.getContext('2d'); tx.imageSmoothingQuality='high'; tx.drawImage(src,0,0,t.width,t.height);
+    src = t; sw = t.width; sh = t.height;
+  }
+  x.drawImage(src,0,0,w,h);
+  return new Promise(res => c.toBlob(b => res(b), type, type==='image/png' ? undefined : q/100));
+}
+
+// ---------- chargement ----------
+$('pick').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const files = [...e.target.files]; if (!files.length) return;
+  items.forEach(i => { URL.revokeObjectURL(i.url); i.bmp.close && i.bmp.close(); });
+  items = [];
+  for (const f of files){
+    try { const bmp = await createImageBitmap(f); items.push({file:f,bmp,w:bmp.width,h:bmp.height,url:URL.createObjectURL(f)}); } catch(_){}
+  }
+  e.target.value = '';
+  if (!items.length){ $('status').textContent = 'Image illisible.'; return; }
+  cur = 0; $('empty').hidden = true;
+  $('settings').hidden = $('preview').hidden = $('outCard').hidden = false;
+  $('zip').hidden = items.length < 2;
+  setUnit(true); drawThumbs(); update();
+};
+
+function drawThumbs(){
+  const t = $('thumbs'); t.innerHTML = '';
+  if (items.length < 2) return;
+  items.forEach((it,i) => { const im = new Image(); im.src = it.url; if(i===cur) im.className='sel'; im.onclick = () => { cur=i; setUnit(false); drawThumbs(); update(); }; t.appendChild(im); });
+}
+
+// ---------- champs ----------
+function setUnit(reset){
+  const u = unit();
+  $('dpiBox').hidden = u!=='cm';
+  const suf = u==='px'?'(px)':u==='cm'?'(cm)':'(%)';
+  $('wl').textContent = u==='pct' ? 'Échelle (%)' : 'Largeur '+suf;
+  $('hl').textContent = 'Hauteur '+suf;
+  $('h').disabled = $('lock').disabled = u==='pct';
+  if (u==='pct'){ $('w').value = reset ? 50 : ($('w').value||50); $('h').value=''; return; }
+  $('w').value = rnd(fromPx(ref().w)); $('h').value = rnd(fromPx(ref().h));
+}
+$('unit').onchange = () => { setUnit(true); update(); };
+$('dpi').oninput = () => { setUnit(true); update(); };
+$('lock').onclick = () => { lock=!lock; $('lock').setAttribute('aria-pressed',lock); $('lock').textContent = lock?'🔒':'🔓'; };
+$('w').oninput = () => { if (lock && unit()!=='pct'){ const r=ref().w/ref().h; $('h').value = rnd(toPx(+$('w').value)/r); fromPxFix('h'); } update(); };
+$('h').oninput = () => { if (lock){ const r=ref().w/ref().h; $('w').value = rnd(toPx(+$('h').value)*r); fromPxFix('w'); } update(); };
+function fromPxFix(id){ const v=+$(id).value; if(!isFinite(v)||v<=0) $(id).value=''; }
+$('fmt').onchange = () => { const png = $('fmt').value==='image/png'; $('qBox').hidden = png; $('pngHint').hidden = !png; update(); };
+$('q').oninput = () => { $('qv').textContent = $('q').value; update(); };
+$('presets').onclick = e => {
+  const b = e.target.closest('button'); if(!b) return;
+  if (b.dataset.p){ $('unit').value='pct'; setUnit(true); $('w').value=b.dataset.p; }
+  else { $('unit').value='px'; setUnit(true); $('w').value=b.dataset.px; if(lock) $('h').value=Math.round(b.dataset.px/(ref().w/ref().h)); }
+  update();
+};
+
+// ---------- aperçu ----------
+let tmr, prevUrl;
+function update(){ clearTimeout(tmr); tmr = setTimeout(doPreview, 250); }
+async function doPreview(){
+  const it = ref(); if(!it) return;
+  const [w,h] = targetFor(it), type = $('fmt').value, q = +$('q').value;
+  $('dimHint').textContent = `Résultat : ${w} × ${h} px` + (unit()==='cm' ? ` (${rnd(w/dpi()*2.54)} × ${rnd(h/dpi()*2.54)} cm)` : '');
+  const my = ++busy;
+  const b = await render(it,w,h,type,q);
+  if (my !== busy) return;
+  if (prevUrl) URL.revokeObjectURL(prevUrl);
+  prevUrl = URL.createObjectURL(b);
+  $('imgA').src = it.url; $('imgB').src = prevUrl;
+  $('capA').textContent = `${it.w} × ${it.h} · ${fmtSize(it.file.size)}`;
+  $('capB').textContent = `${w} × ${h} · ${fmtSize(b.size)}`;
+  const d = (1 - b.size/it.file.size)*100;
+  $('gain').innerHTML = d>=0 ? `Poids réduit de <span class="gain">${d.toFixed(0)} %</span>` : `Plus lourd de ${(-d).toFixed(0)} % (baissez la qualité ou les dimensions)`;
+}
+
+// ---------- export ----------
+const outName = (it,type) => it.file.name.replace(/\.[^.]+$/,'') + '_redim.' + ext(type);
+async function exportAll(){
+  const type = $('fmt').value, q = +$('q').value, out = [];
+  $('prog').hidden = false; $('prog').max = items.length; $('prog').value = 0;
+  for (const [i,it] of items.entries()){
+    const [w,h] = targetFor(it);
+    out.push({name: outName(it,type), blob: await render(it,w,h,type,q)});
+    $('prog').value = i+1;
+  }
+  $('prog').hidden = true; return out;
+}
+function save(blob,name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); }
+$('dl').onclick = async () => {
+  const out = await exportAll();
+  out.forEach((o,i) => setTimeout(()=>save(o.blob,o.name), i*350));
+  $('status').textContent = `${out.length} fichier(s) enregistré(s).`;
+};
+$('share').onclick = async () => {
+  const out = await exportAll();
+  const files = out.map(o => new File([o.blob], o.name, {type:o.blob.type}));
+  if (navigator.canShare && navigator.canShare({files})){ try { await navigator.share({files}); } catch(_){} }
+  else { $('status').textContent = "Partage indisponible sur ce navigateur : utilisez Télécharger."; }
+};
+$('zip').onclick = async () => { const out = await exportAll(); save(await makeZip(out),'images_redim.zip'); $('status').textContent='ZIP créé.'; };
+
+// ZIP minimal (sans compression : les images sont déjà compressées)
+const crcT = (()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc = u => { let c=~0; for (let i=0;i<u.length;i++) c = crcT[(c^u[i])&255]^(c>>>8); return ~c>>>0; };
+async function makeZip(files){
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const names = new Set();
+  for (const f of files){
+    let n = f.name, k = 1; while(names.has(n)) n = f.name.replace(/(\.[^.]+)$/, `_${k++}$1`); names.add(n);
+    const nm = enc.encode(n), data = new Uint8Array(await f.blob.arrayBuffer()), c = crc(data);
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0,0x04034b50,true); lh.setUint16(4,20,true); lh.setUint16(6,0x0800,true);
+    lh.setUint32(14,c,true); lh.setUint32(18,data.length,true); lh.setUint32(22,data.length,true); lh.setUint16(26,nm.length,true);
+    parts.push(lh.buffer,nm,data);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0,0x02014b50,true); ch.setUint16(4,20,true); ch.setUint16(6,20,true); ch.setUint16(8,0x0800,true);
+    ch.setUint32(16,c,true); ch.setUint32(20,data.length,true); ch.setUint32(24,data.length,true); ch.setUint16(28,nm.length,true); ch.setUint32(42,off,true);
+    cen.push(ch.buffer,nm);
+    off += 30 + nm.length + data.length;
+  }
+  const csize = cen.reduce((s,b)=>s+b.byteLength,0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,csize,true); e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,e.buffer],{type:'application/zip'});
+}
+})();
+</script>
+</body>
+</html>
