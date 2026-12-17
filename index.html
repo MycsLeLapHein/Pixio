@@ -260,7 +260,8 @@ $('fmt').onchange = () => { const png = $('fmt').value==='image/png'; $('qBox').
 $('q').oninput = () => { $('qv').textContent = $('q').value; update(); };
 $('presets').onclick = e => {
   const b = e.target.closest('button'); if(!b) return;
-  if (b.dataset.p){ $('unit').value='pct'; setUnit(true); $('w').value=b.dataset.p; }
+  if (b.dataset.p && mode!=='stretch'){ $('unit').value='px'; setUnit(true); const k=b.dataset.p/100; $('w').value=Math.round(ref().w*k); $('h').value=Math.round(ref().h*k); }
+  else if (b.dataset.p){ $('unit').value='pct'; setUnit(true); $('w').value=b.dataset.p; }
   else { $('unit').value='px'; setUnit(true); $('w').value=b.dataset.px; if(lock) $('h').value=Math.round(b.dataset.px/(ref().w/ref().h)); }
   update();
 };
@@ -290,8 +291,11 @@ function setMode(m, byUser){
   $('colorBox').hidden = m!=='color';
   $('panHint').hidden = m!=='crop';
   $('imgB').classList.toggle('pan', m==='crop');
+  if (byUser && m!=='stretch' && unit()==='pct'){ // en pourcentage les proportions ne changent jamais : on passe en pixels
+    const [tw,th] = targetFor(ref()); $('unit').value = 'px'; setUnit(true); $('w').value = tw; $('h').value = th;
+  }
   if (m!=='stretch' && lock && unit()!=='pct') $('lock').click();   // déverrouille pour pouvoir changer les proportions
-  $('modeHint').textContent = modeHints[m] + (m!=='stretch' && unit()==='pct' ? " (En pourcentage, les proportions ne changent pas : choisissez Pixels ou Centimètres.)" : '');
+  $('modeHint').textContent = modeHints[m];
   if (byUser && m!=='stretch' && unit()!=='pct'){ // propose tout de suite un format différent pour voir l'effet
     const it = ref(), [w,h] = targetFor(it);
     if (Math.abs(it.w/it.h - w/h) < 0.02){ const sq = Math.abs(it.w/it.h-1)<0.02; $('h').value = rnd(toPx(+$('w').value)*(sq?4/3:1)); }
@@ -327,13 +331,21 @@ async function doPreview(){
   drawMinis();
   const [w,h] = targetFor(it), type = $('fmt').value, q = +$('q').value;
   $('dimHint').textContent = `Résultat : ${w} × ${h} px` + (unit()==='cm' ? ` (${rnd(w/dpi()*2.54)} × ${rnd(h/dpi()*2.54)} cm)` : '');
+  const same = Math.abs(it.w/it.h - w/h) < 0.002;
+  $('modeHint').textContent = modeHints[mode] + (mode!=='stretch' && same ? " ⚠️ Les proportions sont identiques : changez la largeur ou la hauteur (cadenas ouvert) pour voir l'effet." : '');
   const my = ++busy;
-  const b = await render(it,w,h,type,q);
+  // aperçu rapide à taille réduite (fluide sur téléphone), puis taille réelle du fichier calculée ensuite
+  const k = Math.min(1, 900/Math.max(w,h)), pw = Math.max(1,Math.round(w*k)), ph = Math.max(1,Math.round(h*k));
+  const pb = await render(it,pw,ph,type,q);
   if (my !== busy) return;
   if (prevUrl) URL.revokeObjectURL(prevUrl);
-  prevUrl = URL.createObjectURL(b);
+  prevUrl = URL.createObjectURL(pb);
   $('imgA').src = it.url; $('imgB').src = prevUrl;
   $('capA').textContent = `${it.w} × ${it.h} · ${fmtSize(it.file.size)}`;
+  $('capB').textContent = `${w} × ${h} · calcul…`;
+  $('gain').textContent = '';
+  const b = k < 1 ? await render(it,w,h,type,q) : pb;
+  if (my !== busy) return;
   $('capB').textContent = `${w} × ${h} · ${fmtSize(b.size)}`;
   const d = (1 - b.size/it.file.size)*100;
   $('gain').innerHTML = d>=0 ? `Poids réduit de <span class="gain">${d.toFixed(0)} %</span>` : `Plus lourd de ${(-d).toFixed(0)} % (baissez la qualité ou les dimensions)`;
