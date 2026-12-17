@@ -53,6 +53,10 @@ progress{width:100%;height:8px}
 .modes button[aria-pressed=true]{border-color:var(--acc);background:#0c2a3a}
 #colorBox .row{align-items:center}
 #colorBox input[type=color]{width:100%;height:44px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.blurbox .sl{margin-top:10px}
+.blurbox .sl label{display:flex;justify-content:space-between}
+.blurbox .top{display:flex;justify-content:space-between;align-items:center}
+.blurbox button{padding:6px 12px;font-size:.8rem}
 .chk{display:flex;gap:8px;align-items:center;font-size:.9rem;color:var(--txt);margin:0}
 .chk input{width:20px;height:20px;accent-color:var(--acc)}
 #imgB.pan{cursor:grab;touch-action:none}
@@ -104,6 +108,12 @@ progress{width:100%;height:8px}
       <label class="chk mt"><input type="checkbox" id="auto"> Couleur dominante de chaque image</label>
     </div>
     <div class="hint" id="modeHint"></div>
+    <div id="blurBox" class="blurbox mt" hidden>
+      <div class="top"><label style="margin:0">Réglages du flou</label><button type="button" class="sec" id="autoBlur">Auto</button></div>
+      <div class="sl"><label>Intensité du flou <b id="vB">50</b></label><input type="range" id="sB" min="0" max="100" value="50"></div>
+      <div class="sl"><label>Détail et grain <b id="vD">50</b></label><input type="range" id="sD" min="0" max="100" value="50"></div>
+      <div class="sl"><label>Fondu de la jonction <b id="vF">50</b></label><input type="range" id="sF" min="0" max="100" value="50"></div>
+    </div>
 
     <h2 class="mt">Format et qualité</h2>
     <div class="row">
@@ -213,6 +223,8 @@ function grain(x, w, h, amount){
   x.save(); x.globalAlpha = amount; x.fillStyle = x.createPattern(grainPat,'repeat'); x.fillRect(0,0,w,h); x.restore();
 }
 function blurFill(x, it, w, h, ix, iy, iw, ih){
+  const pb = +$('sB').value/100, pd = +$('sD').value/100, pf = +$('sF').value/100;
+  const bs = .4+pb*1.2, texA = pd*.85, grA = .015+pd*.05, featherK = .012*(.2+1.6*pf);
   const horiz = ih < h-0.5;                                             // bandes en haut/bas, sinon à gauche/droite
   if (!horiz && iw >= w-0.5){ drawRegion(x,it,0,0,it.w,it.h,0,0,w,h); return; }
   const k = Math.max(1, Math.max(w,h)/640), sw = Math.max(2,Math.round(w/k)), sh = Math.max(2,Math.round(h/k));
@@ -235,19 +247,31 @@ function blurFill(x, it, w, h, ix, iy, iw, ih){
   }
   rx.drawImage(it.bmp,sx,sy,siw,sih);
   // 2. deux niveaux de flou : léger près de la photo (continuité), fort au loin ; fondu progressif entre les deux
-  const m = Math.max(sw,sh), near = blurCanvas(R, Math.max(2,m*.022)), far = blurCanvas(R, Math.max(3,m*.03));
+  const m = Math.max(sw,sh), near = blurCanvas(R, Math.max(2,m*.022*bs)), far = blurCanvas(R, Math.max(3,m*.03*bs));
   const nx = near.getContext('2d'); nx.globalCompositeOperation = 'destination-in';
   const g = horiz ? nx.createLinearGradient(0,0,0,sh) : nx.createLinearGradient(0,0,sw,0);
   const a0 = horiz ? sy/sh : sx/sw, a1 = horiz ? (sy+sih)/sh : (sx+siw)/sw;
   g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(a0,'rgba(0,0,0,1)'); g.addColorStop(Math.max(a0,a1),'rgba(0,0,0,1)'); g.addColorStop(1,'rgba(0,0,0,0)');
   nx.fillStyle = g; nx.fillRect(0,0,sw,sh);
   const fx = far.getContext('2d'); fx.drawImage(near,0,0);
+  if (texA > 0.01){ // texture : reflet des bords (patchs miroir), légèrement flou, plus présent près de la photo
+    const M = document.createElement('canvas'); M.width = sw; M.height = sh; const mx = M.getContext('2d'); mx.imageSmoothingQuality='high';
+    const tile = (tx,ty,flip) => { mx.save(); if (horiz){ if (flip){ mx.translate(0,ty+sih); mx.scale(1,-1); mx.drawImage(it.bmp,tx,0,siw,sih); } else mx.drawImage(it.bmp,tx,ty,siw,sih); }
+      else { if (flip){ mx.translate(tx+siw,0); mx.scale(-1,1); mx.drawImage(it.bmp,0,ty,siw,sih); } else mx.drawImage(it.bmp,tx,ty,siw,sih); } mx.restore(); };
+    if (horiz){ for (let n=1; sy-n*sih > -sih; n++) tile(sx, sy-n*sih, n%2===1); for (let n=1; sy+sih+(n-1)*sih < sh; n++) tile(sx, sy+sih+(n-1)*sih, n%2===1); }
+    else { for (let n=1; sx-n*siw > -siw; n++) tile(sx-n*siw, sy, n%2===1); for (let n=1; sx+siw+(n-1)*siw < sw; n++) tile(sx+siw+(n-1)*siw, sy, n%2===1); }
+    const T = blurCanvas(M, Math.max(1.5, m*.006*bs)), tc = T.getContext('2d'); tc.globalCompositeOperation = 'destination-in';
+    const tg = horiz ? tc.createLinearGradient(0,0,0,sh) : tc.createLinearGradient(0,0,sw,0), lo = 'rgba(0,0,0,.12)';
+    tg.addColorStop(0,lo); tg.addColorStop(a0,'rgba(0,0,0,1)'); tg.addColorStop(Math.max(a0,a1),'rgba(0,0,0,1)'); tg.addColorStop(1,lo);
+    tc.fillStyle = tg; tc.fillRect(0,0,sw,sh);
+    fx.globalAlpha = texA; fx.drawImage(T,0,0); fx.globalAlpha = 1;
+  }
   x.imageSmoothingQuality = 'high'; x.drawImage(far,0,0,w,h);
-  grain(x, w, h, .04);                                                 // léger grain : évite les bandes de dégradé
+  grain(x, w, h, grA);                                                 // léger grain : évite les bandes de dégradé
   // 3. la photo, dont le bord se fond dans le prolongement
   const t = document.createElement('canvas'); t.width = iw; t.height = ih; const tx2 = t.getContext('2d');
   drawRegion(tx2,it,0,0,it.w,it.h,0,0,iw,ih);
-  const f = Math.max(2, Math.round((horiz?ih:iw)*.012));
+  const f = Math.max(2, Math.round((horiz?ih:iw)*featherK));
   tx2.globalCompositeOperation = 'destination-in';
   const fg = horiz ? tx2.createLinearGradient(0,0,0,ih) : tx2.createLinearGradient(0,0,iw,0), L = horiz?ih:iw, fr = Math.min(.45,f/L);
   fg.addColorStop(0,'rgba(0,0,0,0)'); fg.addColorStop(fr,'rgba(0,0,0,1)'); fg.addColorStop(1-fr,'rgba(0,0,0,1)'); fg.addColorStop(1,'rgba(0,0,0,0)');
@@ -350,6 +374,7 @@ function setMode(m, byUser){
   mode = m;
   document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m===m));
   $('colorBox').hidden = m!=='color';
+  $('blurBox').hidden = m!=='blur';
   $('panHint').hidden = m!=='crop';
   $('imgB').classList.toggle('pan', m==='crop');
   if (byUser && m!=='stretch' && unit()==='pct'){ // en pourcentage les proportions ne changent jamais : on passe en pixels
@@ -364,6 +389,9 @@ function setMode(m, byUser){
   update(60);
 }
 $('modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m, true); };
+const BDEF = {sB:50,sD:50,sF:50};
+['sB','sD','sF'].forEach(id => { $(id).oninput = () => { $('v'+id.slice(1)).textContent = $(id).value; update(60); }; });
+$('autoBlur').onclick = () => { for (const id in BDEF){ $(id).value = BDEF[id]; $('v'+id.slice(1)).textContent = BDEF[id]; } update(60); };
 $('bg').oninput = () => { $('auto').checked = false; update(60); };
 $('auto').onchange = () => update(60);
 if ('EyeDropper' in window){ $('eye').hidden = false; $('eye').onclick = async () => { try { const r = await new EyeDropper().open(); $('bg').value = r.sRGBHex; $('auto').checked = false; update(60); } catch(_){} }; }
