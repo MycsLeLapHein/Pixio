@@ -46,6 +46,15 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .presets button{padding:7px 12px;font-size:.85rem}
 #empty{text-align:center;padding:26px 10px;color:var(--mut)}
 progress{width:100%;height:8px}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modes button{background:var(--bg);color:var(--txt);border:2px solid var(--line);padding:10px 8px;font-weight:500;text-align:center}
+.modes button small{display:block;color:var(--mut);font-weight:400;font-size:.72rem}
+.modes button[aria-pressed=true]{border-color:var(--acc);background:#0c2a3a}
+#colorBox .row{align-items:center}
+#colorBox input[type=color]{width:100%;height:44px;padding:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px}
+.chk{display:flex;gap:8px;align-items:center;font-size:.9rem;color:var(--txt);margin:0}
+.chk input{width:20px;height:20px;accent-color:var(--acc)}
+#imgB.pan{cursor:grab;touch-action:none}
 </style>
 </head>
 <body>
@@ -79,6 +88,22 @@ progress{width:100%;height:8px}
     </div>
     <div class="hint" id="dimHint"></div>
 
+    <h2 class="mt">Si les proportions changent</h2>
+    <div class="modes" id="modes">
+      <button type="button" data-m="stretch" aria-pressed="true">↔️ Étirer<small>déforme l'image</small></button>
+      <button type="button" data-m="blur" aria-pressed="false">🌫️ Flou<small>fond flouté de l'image</small></button>
+      <button type="button" data-m="color" aria-pressed="false">🎨 Couleur<small>fond uni</small></button>
+      <button type="button" data-m="crop" aria-pressed="false">✂️ Recadrer<small>zoom, image déplaçable</small></button>
+    </div>
+    <div id="colorBox" class="mt" hidden>
+      <div class="row">
+        <div><label>Couleur du fond</label><input type="color" id="bg" value="#000000"></div>
+        <button type="button" class="sec" id="eye" hidden>💧 Pipette</button>
+      </div>
+      <label class="chk mt"><input type="checkbox" id="auto"> Couleur dominante de chaque image</label>
+    </div>
+    <div class="hint" id="modeHint"></div>
+
     <h2 class="mt">Format et qualité</h2>
     <div class="row">
       <div><label>Format</label>
@@ -90,6 +115,7 @@ progress{width:100%;height:8px}
 
   <div class="card" id="preview" hidden>
     <h2>Aperçu avant / après</h2>
+    <div class="hint" id="panHint" hidden style="margin:-4px 0 8px">Faites glisser l'image « Après » pour déplacer le cadrage.</div>
     <div class="cmp">
       <figure><img id="imgA" alt="Avant"><figcaption id="capA"></figcaption></figure>
       <figure><img id="imgB" alt="Après"><figcaption id="capB"></figcaption></figure>
@@ -113,7 +139,7 @@ progress{width:100%;height:8px}
 (() => {
 const $ = id => document.getElementById(id);
 let items = [];      // {file, bmp, w, h, url}
-let cur = 0, lock = true, busy = 0;
+let cur = 0, lock = true, busy = 0, mode = 'stretch';
 
 // ---------- PWA ----------
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
@@ -142,19 +168,47 @@ function targetFor(it){
   return [Math.max(1,Math.round(w)), Math.max(1,Math.round(h))];
 }
 
+// dessine une zone (sx,sy,sw,sh en pixels de l'original) dans (dx,dy,dw,dh), avec réduction progressive
+function drawRegion(x, it, sx, sy, sw, sh, dx, dy, dw, dh){
+  let src = it.bmp, m = 1, cw = it.w, ch = it.h; const f = dw/sw;
+  while (f < m/2 && cw/2 >= 1 && ch/2 >= 1){
+    const t = document.createElement('canvas'); t.width = Math.round(cw/2); t.height = Math.round(ch/2);
+    const tx = t.getContext('2d'); tx.imageSmoothingQuality='high'; tx.drawImage(src,0,0,t.width,t.height);
+    m = t.width/it.w; src = t; cw = t.width; ch = t.height;
+  }
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(src, sx*m, sy*m, sw*m, sh*m, dx, dy, dw, dh);
+}
+const coverRect = (it,w,h,fx,fy) => { const sc = Math.max(w/it.w,h/it.h), sw = w/sc, sh = h/sc; return [(it.w-sw)*fx,(it.h-sh)*fy,sw,sh]; };
+function avgColor(bmp){
+  const c = document.createElement('canvas'); c.width = c.height = 16;
+  const x = c.getContext('2d',{willReadFrequently:true}); x.drawImage(bmp,0,0,16,16);
+  const d = x.getImageData(0,0,16,16).data; let r=0,g=0,b=0,n=0;
+  for (let i=0;i<d.length;i+=4){ if(d[i+3]<8) continue; r+=d[i]; g+=d[i+1]; b+=d[i+2]; n++; }
+  n = n||1; return '#'+[r,g,b].map(v=>Math.round(v/n).toString(16).padStart(2,'0')).join('');
+}
+
 function render(it, w, h, type, q){
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const x = c.getContext('2d');
   if (type==='image/jpeg'){ x.fillStyle='#fff'; x.fillRect(0,0,w,h); }
-  x.imageSmoothingQuality = 'high';
-  // réduction progressive pour une meilleure qualité
-  let sw = it.w, sh = it.h, src = it.bmp;
-  while (sw/2 > w && sh/2 > h){
-    const t = document.createElement('canvas'); t.width = Math.round(sw/2); t.height = Math.round(sh/2);
-    const tx = t.getContext('2d'); tx.imageSmoothingQuality='high'; tx.drawImage(src,0,0,t.width,t.height);
-    src = t; sw = t.width; sh = t.height;
+  const same = Math.abs(it.w/it.h - w/h) < 0.002;
+  if (mode==='stretch' || same) drawRegion(x,it,0,0,it.w,it.h,0,0,w,h);
+  else if (mode==='crop'){ const [sx,sy,sw,sh] = coverRect(it,w,h,it.fx,it.fy); drawRegion(x,it,sx,sy,sw,sh,0,0,w,h); }
+  else {
+    if (mode==='blur'){
+      // fond : l'image agrandie (remplissage) puis floutée, pour garder la continuité des couleurs
+      const k = Math.max(1, Math.min(w,h)/40), sw = Math.max(2,Math.round(w/k)), sh = Math.max(2,Math.round(h/k));
+      const t = document.createElement('canvas'); t.width = sw; t.height = sh;
+      const tx = t.getContext('2d'); tx.imageSmoothingQuality='high';
+      const [sx,sy,cw,chh] = coverRect(it,sw,sh,.5,.5); tx.drawImage(it.bmp,sx,sy,cw,chh,0,0,sw,sh);
+      x.imageSmoothingQuality='high';
+      if ('filter' in x){ x.filter = `blur(${Math.max(2,Math.min(w,h)/60)}px)`; x.drawImage(t,-w*.03,-h*.03,w*1.06,h*1.06); x.filter='none'; }
+      else x.drawImage(t,0,0,w,h);
+    } else { x.fillStyle = $('auto').checked ? it.avg : $('bg').value; x.fillRect(0,0,w,h); }
+    const sc = Math.min(w/it.w,h/it.h), dw = Math.round(it.w*sc), dh = Math.round(it.h*sc);
+    drawRegion(x,it,0,0,it.w,it.h,Math.round((w-dw)/2),Math.round((h-dh)/2),dw,dh);
   }
-  x.drawImage(src,0,0,w,h);
   return new Promise(res => c.toBlob(b => res(b), type, type==='image/png' ? undefined : q/100));
 }
 
@@ -165,14 +219,14 @@ $('file').onchange = async e => {
   items.forEach(i => { URL.revokeObjectURL(i.url); i.bmp.close && i.bmp.close(); });
   items = [];
   for (const f of files){
-    try { const bmp = await createImageBitmap(f); items.push({file:f,bmp,w:bmp.width,h:bmp.height,url:URL.createObjectURL(f)}); } catch(_){}
+    try { const bmp = await createImageBitmap(f); items.push({file:f,bmp,w:bmp.width,h:bmp.height,url:URL.createObjectURL(f),fx:.5,fy:.5,avg:avgColor(bmp)}); } catch(_){}
   }
   e.target.value = '';
   if (!items.length){ $('status').textContent = 'Image illisible.'; return; }
   cur = 0; $('empty').hidden = true;
   $('settings').hidden = $('preview').hidden = $('outCard').hidden = false;
   $('zip').hidden = items.length < 2;
-  setUnit(true); drawThumbs(); update();
+  setUnit(true); drawThumbs(); setMode(mode);
 };
 
 function drawThumbs(){
@@ -192,7 +246,7 @@ function setUnit(reset){
   if (u==='pct'){ $('w').value = reset ? 50 : ($('w').value||50); $('h').value=''; return; }
   $('w').value = rnd(fromPx(ref().w)); $('h').value = rnd(fromPx(ref().h));
 }
-$('unit').onchange = () => { setUnit(true); update(); };
+$('unit').onchange = () => { setUnit(true); setMode(mode); };
 $('dpi').oninput = () => { setUnit(true); update(); };
 $('lock').onclick = () => { lock=!lock; $('lock').setAttribute('aria-pressed',lock); $('lock').textContent = lock?'🔒':'🔓'; };
 $('w').oninput = () => { if (lock && unit()!=='pct'){ const r=ref().w/ref().h; $('h').value = rnd(toPx(+$('w').value)/r); fromPxFix('h'); } update(); };
@@ -207,9 +261,47 @@ $('presets').onclick = e => {
   update();
 };
 
+// ---------- mode d'ajustement ----------
+const modeHints = {
+  stretch:"L'image est étirée aux dimensions demandées.",
+  blur:"L'image entière reste visible ; le vide est rempli par la même image agrandie et floutée.",
+  color:"L'image entière reste visible ; le vide est rempli d'une couleur unie.",
+  crop:"L'image remplit tout le cadre (zoom) et déborde. Faites glisser l'aperçu « Après » pour choisir le cadrage."
+};
+function setMode(m){
+  mode = m;
+  document.querySelectorAll('#modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m===m));
+  $('colorBox').hidden = m!=='color';
+  $('panHint').hidden = m!=='crop';
+  $('imgB').classList.toggle('pan', m==='crop');
+  if (m!=='stretch' && lock && unit()!=='pct') $('lock').click();   // déverrouille pour pouvoir changer les proportions
+  $('modeHint').textContent = modeHints[m] + (m!=='stretch' && unit()==='pct' ? " (En pourcentage, les proportions ne changent pas : choisissez Pixels ou Centimètres.)" : '');
+  update(60);
+}
+$('modes').onclick = e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); };
+$('bg').oninput = () => { $('auto').checked = false; update(60); };
+$('auto').onchange = () => update(60);
+if ('EyeDropper' in window){ $('eye').hidden = false; $('eye').onclick = async () => { try { const r = await new EyeDropper().open(); $('bg').value = r.sRGBHex; $('auto').checked = false; update(60); } catch(_){} }; }
+// déplacement du cadrage (mode Recadrer) : glisser l'image « Après »
+let drag = null;
+$('imgB').onpointerdown = e => {
+  if (mode!=='crop' || !ref()) return;
+  drag = {x:e.clientX, y:e.clientY}; $('imgB').setPointerCapture(e.pointerId); e.preventDefault();
+};
+$('imgB').onpointermove = e => {
+  if (!drag) return;
+  const it = ref(), [w,h] = targetFor(it), im = $('imgB');
+  const ds = Math.min(im.clientWidth/w, im.clientHeight/h) || 1;     // échelle d'affichage
+  const sc = Math.max(w/it.w,h/it.h), ox = it.w*sc - w, oy = it.h*sc - h;  // débordement en px de sortie
+  if (ox>0.5) it.fx = Math.min(1,Math.max(0, it.fx - (e.clientX-drag.x)/ds/ox));
+  if (oy>0.5) it.fy = Math.min(1,Math.max(0, it.fy - (e.clientY-drag.y)/ds/oy));
+  drag = {x:e.clientX, y:e.clientY}; update(40);
+};
+$('imgB').onpointerup = $('imgB').onpointercancel = () => { drag = null; };
+
 // ---------- aperçu ----------
 let tmr, prevUrl;
-function update(){ clearTimeout(tmr); tmr = setTimeout(doPreview, 250); }
+function update(d=250){ clearTimeout(tmr); tmr = setTimeout(doPreview, d); }
 async function doPreview(){
   const it = ref(); if(!it) return;
   const [w,h] = targetFor(it), type = $('fmt').value, q = +$('q').value;

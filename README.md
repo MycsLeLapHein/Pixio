@@ -2,6 +2,17 @@
 
 Pixio est une appli web (PWA) pour **redimensionner, compresser et convertir vos photos**. Elle fonctionne hors ligne et 100 % dans le navigateur : aucune photo n'est envoyée sur un serveur.
 
+## Modes d'ajustement
+
+Quand les nouvelles dimensions n'ont pas les mêmes proportions que la photo (cadenas déverrouillé), choisissez :
+
+- **Étirer** : l'image est déformée aux dimensions demandées.
+- **Flou** : l'image entière reste visible, le vide est rempli par la même image agrandie et floutée.
+- **Couleur** : le vide est rempli d'une couleur unie (sélecteur, pipette ou couleur dominante de chaque image).
+- **Recadrer** : l'image remplit tout le cadre (zoom). Faites glisser l'aperçu « Après » pour déplacer le cadrage.
+
+L'aperçu est en direct et le mode s'applique aussi au traitement par lot.
+
 ## Installer l'appli avec Chrome
 
 1. Ouvrez l'adresse de l'appli dans Chrome : https://mycslelaphein.github.io/Pixio/
