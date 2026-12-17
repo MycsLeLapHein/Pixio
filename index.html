@@ -220,17 +220,22 @@ function blurFill(x, it, w, h, ix, iy, iw, ih){
   // 1. prolongement des bords
   const R = document.createElement('canvas'); R.width = sw; R.height = sh; const rx = R.getContext('2d'); rx.imageSmoothingQuality='high';
   // bande de bord de la photo (quelques % d'épaisseur) étirée sur toute la zone à remplir : les couleurs du bord se prolongent sans reflet visible
-  const e = .05;
+  const e = .14;
+  // bande retournée : la ligne du bord se trouve à la jonction, le contenu plus profond va vers l'extérieur
+  const strip = (a,b,c,d, dx,dy,dw,dh, flipV) => { rx.save();
+    if (flipV){ rx.translate(0,dy+dh); rx.scale(1,-1); rx.drawImage(it.bmp,a,b,c,d,dx,0,dw,dh); }
+    else { rx.translate(dx+dw,0); rx.scale(-1,1); rx.drawImage(it.bmp,a,b,c,d,0,dy,dw,dh); }
+    rx.restore(); };
   if (horiz){
-    if (sy > 0) rx.drawImage(it.bmp, 0, 0, it.w, it.h*e, sx, 0, siw, sy+1);
-    if (sy+sih < sh) rx.drawImage(it.bmp, 0, it.h*(1-e), it.w, it.h*e, sx, sy+sih-1, siw, sh-(sy+sih)+1);
+    if (sy > 0) strip(0, 0, it.w, it.h*e, sx, 0, siw, sy+1, true);
+    if (sy+sih < sh) strip(0, it.h*(1-e), it.w, it.h*e, sx, sy+sih-1, siw, sh-(sy+sih)+1, true);
   } else {
-    if (sx > 0) rx.drawImage(it.bmp, 0, 0, it.w*e, it.h, 0, sy, sx+1, sih);
-    if (sx+siw < sw) rx.drawImage(it.bmp, it.w*(1-e), 0, it.w*e, it.h, sx+siw-1, sy, sw-(sx+siw)+1, sih);
+    if (sx > 0) strip(0, 0, it.w*e, it.h, 0, sy, sx+1, sih, false);
+    if (sx+siw < sw) strip(it.w*(1-e), 0, it.w*e, it.h, sx+siw-1, sy, sw-(sx+siw)+1, sih, false);
   }
   rx.drawImage(it.bmp,sx,sy,siw,sih);
   // 2. deux niveaux de flou : léger près de la photo (continuité), fort au loin ; fondu progressif entre les deux
-  const m = Math.max(sw,sh), near = blurCanvas(R, Math.max(2,m*.022)), far = blurCanvas(R, Math.max(5,m*.07));
+  const m = Math.max(sw,sh), near = blurCanvas(R, Math.max(2,m*.022)), far = blurCanvas(R, Math.max(3,m*.03));
   const nx = near.getContext('2d'); nx.globalCompositeOperation = 'destination-in';
   const g = horiz ? nx.createLinearGradient(0,0,0,sh) : nx.createLinearGradient(0,0,sw,0);
   const a0 = horiz ? sy/sh : sx/sw, a1 = horiz ? (sy+sih)/sh : (sx+siw)/sw;
@@ -238,7 +243,7 @@ function blurFill(x, it, w, h, ix, iy, iw, ih){
   nx.fillStyle = g; nx.fillRect(0,0,sw,sh);
   const fx = far.getContext('2d'); fx.drawImage(near,0,0);
   x.imageSmoothingQuality = 'high'; x.drawImage(far,0,0,w,h);
-  grain(x, w, h, .035);                                                 // léger grain : évite les bandes de dégradé
+  grain(x, w, h, .04);                                                 // léger grain : évite les bandes de dégradé
   // 3. la photo, dont le bord se fond dans le prolongement
   const t = document.createElement('canvas'); t.width = iw; t.height = ih; const tx2 = t.getContext('2d');
   drawRegion(tx2,it,0,0,it.w,it.h,0,0,iw,ih);
